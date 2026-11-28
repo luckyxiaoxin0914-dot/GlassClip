@@ -25,15 +25,29 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .i18n import tr
 from .icons import icon_close, icon_expand, icon_pin
 from .storage import ClipItem
 from .ui_theme import get_icon_colors
 
 
-def format_relative_time(ts: float) -> str:
+def format_relative_time(ts: float, lang: str = "zh") -> str:
     now = datetime.datetime.now()
     dt = datetime.datetime.fromtimestamp(ts)
     delta = (now - dt).total_seconds()
+
+    if lang == "en":
+        if delta < 60:
+            return "Just now"
+        if delta < 3600:
+            return f"{int(delta // 60)}m ago"
+        if dt.date() == now.date():
+            return dt.strftime("Today %H:%M")
+        if (now.date() - dt.date()).days == 1:
+            return dt.strftime("Yesterday %H:%M")
+        if dt.year == now.year:
+            return dt.strftime("%b %d %H:%M")
+        return dt.strftime("%Y-%m-%d")
 
     if delta < 60:
         return "刚刚"
@@ -120,11 +134,13 @@ class ClipCard(QFrame):
         self,
         item: ClipItem,
         image_path: Optional[Path] = None,
+        lang: str = "zh",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.item = item
         self.image_path = image_path
+        self.lang = lang
         self._is_long_text = False
         self.setObjectName("ClipCard")
         self.setProperty("pinned", "true" if item.is_pinned else "false")
@@ -164,7 +180,9 @@ class ClipCard(QFrame):
             )
         )
         self.pin_btn.setIconSize(QSize(13, 13))
-        self.pin_btn.setToolTip("取消置顶" if self.item.is_pinned else "置顶收藏")
+        self.pin_btn.setToolTip(
+            tr("card_unpin", self.lang) if self.item.is_pinned else tr("card_pin", self.lang)
+        )
         self.pin_btn.setFixedSize(22, 22)
         self.pin_btn.clicked.connect(lambda: self.clicked_pin.emit(self.item.id))
         actions_col.addWidget(self.pin_btn)
@@ -174,7 +192,7 @@ class ClipCard(QFrame):
             zoom_btn.setObjectName("CardActionBtn")
             zoom_btn.setIcon(icon_expand(colors["muted"]))
             zoom_btn.setIconSize(QSize(13, 13))
-            zoom_btn.setToolTip("查看大图")
+            zoom_btn.setToolTip(tr("card_view_image", self.lang))
             zoom_btn.setFixedSize(22, 22)
             zoom_btn.clicked.connect(lambda: self.clicked_preview.emit(self.item))
             actions_col.addWidget(zoom_btn)
@@ -183,7 +201,7 @@ class ClipCard(QFrame):
             expand_btn.setObjectName("CardActionBtn")
             expand_btn.setIcon(icon_expand(colors["muted"]))
             expand_btn.setIconSize(QSize(13, 13))
-            expand_btn.setToolTip("查看 / 编辑全文")
+            expand_btn.setToolTip(tr("card_edit_text", self.lang))
             expand_btn.setFixedSize(22, 22)
             expand_btn.clicked.connect(lambda: self.clicked_edit_text.emit(self.item))
             actions_col.addWidget(expand_btn)
@@ -192,7 +210,7 @@ class ClipCard(QFrame):
         del_btn.setObjectName("CardActionBtn")
         del_btn.setIcon(icon_close(colors["muted"]))
         del_btn.setIconSize(QSize(12, 12))
-        del_btn.setToolTip("删除此条记录")
+        del_btn.setToolTip(tr("card_delete", self.lang))
         del_btn.setFixedSize(22, 22)
         del_btn.clicked.connect(lambda: self.clicked_delete.emit(self.item.id))
         actions_col.addWidget(del_btn)
@@ -206,28 +224,33 @@ class ClipCard(QFrame):
         meta_row.setSpacing(6)
 
         if self.item.is_pinned:
-            pin_tag = QLabel("置顶")
+            pin_tag = QLabel(tr("card_pinned_tag", self.lang))
             pin_tag.setObjectName("PinTag")
             meta_row.addWidget(pin_tag)
 
         if self.item.item_type == "image":
-            detail = (
-                f"图片 · {self.item.image_width}×{self.item.image_height}"
-                f" · {format_byte_size(self.item.byte_size)}"
+            detail = tr(
+                "card_image_meta",
+                self.lang,
+                w=self.item.image_width,
+                h=self.item.image_height,
+                size=format_byte_size(self.item.byte_size),
             )
         else:
             char_len = len(self.item.text_content or "")
-            detail = f"{char_len} 字"
+            detail = tr("card_text_meta", self.lang, chars=char_len)
 
         self._meta_detail = detail
-        self._meta_label = QLabel(f"{detail} · {format_relative_time(self.item.updated_at)}")
+        self._meta_label = QLabel(
+            f"{detail} · {format_relative_time(self.item.updated_at, self.lang)}"
+        )
         self._meta_label.setObjectName("CardMeta")
         meta_row.addWidget(self._meta_label, 1)
         root.addLayout(meta_row)
 
     def refresh_time_label(self) -> None:
         self._meta_label.setText(
-            f"{self._meta_detail} · {format_relative_time(self.item.updated_at)}"
+            f"{self._meta_detail} · {format_relative_time(self.item.updated_at, self.lang)}"
         )
 
     def _build_text_preview(self) -> QLabel:
@@ -256,7 +279,7 @@ class ClipCard(QFrame):
             if thumb is not None:
                 label.setPixmap(thumb)
                 return label
-        label.setText("[图片文件缺失]")
+        label.setText(tr("card_image_missing", self.lang))
         label.setObjectName("CardMeta")
         return label
 
@@ -269,16 +292,18 @@ class ClipCard(QFrame):
 
     def _show_context_menu(self, global_pos) -> None:
         menu = QMenu(self)
-        act_copy = menu.addAction("复制到剪贴板")
-        act_pin = menu.addAction("取消置顶" if self.item.is_pinned else "置顶收藏")
+        act_copy = menu.addAction(tr("ctx_copy", self.lang))
+        act_pin = menu.addAction(
+            tr("card_unpin", self.lang) if self.item.is_pinned else tr("card_pin", self.lang)
+        )
         act_preview = None
         act_edit_text = None
         if self.item.item_type == "image":
-            act_preview = menu.addAction("查看大图")
+            act_preview = menu.addAction(tr("card_view_image", self.lang))
         else:
-            act_edit_text = menu.addAction("查看 / 编辑全文")
+            act_edit_text = menu.addAction(tr("card_edit_text", self.lang))
         menu.addSeparator()
-        act_del = menu.addAction("删除此条记录")
+        act_del = menu.addAction(tr("card_delete", self.lang))
 
         chosen = menu.exec(global_pos)
         if chosen == act_copy:
@@ -296,9 +321,11 @@ class ClipCard(QFrame):
 class ImagePreviewDialog(QDialog):
     """简洁大图预览窗口。"""
 
-    def __init__(self, image_path: Path, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, image_path: Path, parent: QWidget | None = None, lang: str = "zh"
+    ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("图片预览 - GlassClip")
+        self.setWindowTitle(tr("dlg_img_title", lang))
         self.resize(680, 500)
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
 
@@ -322,12 +349,12 @@ class ImagePreviewDialog(QDialog):
                 )
             img_label.setPixmap(pm)
         else:
-            img_label.setText("无法加载图片")
+            img_label.setText(tr("dlg_img_failed", lang))
 
         scroll.setWidget(img_label)
         layout.addWidget(scroll, 1)
 
-        close_btn = QPushButton("关闭")
+        close_btn = QPushButton(tr("dlg_close", lang))
         close_btn.clicked.connect(self.accept)
         layout.addWidget(close_btn, 0, Qt.AlignmentFlag.AlignRight)
 
@@ -340,14 +367,16 @@ class TextDetailDialog(QDialog):
         item: ClipItem,
         on_save: Callable[[int, str], Tuple[bool, str]],
         on_copy: Callable[[str], None],
+        lang: str = "zh",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._item = item
         self._on_save = on_save
         self._on_copy = on_copy
+        self._lang = lang
 
-        self.setWindowTitle("查看 / 编辑文本 - GlassClip")
+        self.setWindowTitle(tr("dlg_text_title", self._lang))
         self.resize(560, 420)
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
 
@@ -380,16 +409,16 @@ class TextDetailDialog(QDialog):
         bottom.addWidget(self._stats_lbl)
         bottom.addStretch(1)
 
-        self._copy_btn = QPushButton("复制全文", self)
+        self._copy_btn = QPushButton(tr("dlg_copy_all", self._lang), self)
         self._copy_btn.clicked.connect(self._handle_copy)
         bottom.addWidget(self._copy_btn)
 
-        save_btn = QPushButton("保存修改", self)
+        save_btn = QPushButton(tr("dlg_save", self._lang), self)
         save_btn.setDefault(True)
         save_btn.clicked.connect(self._handle_save)
         bottom.addWidget(save_btn)
 
-        close_btn = QPushButton("关闭", self)
+        close_btn = QPushButton(tr("dlg_close", self._lang), self)
         close_btn.clicked.connect(self.reject)
         bottom.addWidget(close_btn)
 
@@ -401,22 +430,22 @@ class TextDetailDialog(QDialog):
     def _update_stats(self) -> None:
         txt = self.editor.toPlainText()
         lines = txt.count("\n") + 1 if txt else 0
-        self._stats_lbl.setText(f"{len(txt)} 字 · {lines} 行")
+        self._stats_lbl.setText(tr("dlg_text_stats", self._lang, chars=len(txt), lines=lines))
 
     def _handle_copy(self) -> None:
         txt = self.editor.toPlainText()
         if not txt:
             return
         self._on_copy(txt)
-        self._copy_btn.setText("已复制 ✓")
-        QTimer.singleShot(1200, lambda: self._copy_btn.setText("复制全文"))
+        self._copy_btn.setText(tr("dlg_copied_btn", self._lang))
+        QTimer.singleShot(1200, lambda: self._copy_btn.setText(tr("dlg_copy_all", self._lang)))
 
     def _handle_save(self) -> None:
         ok, msg = self._on_save(self._item.id, self.editor.toPlainText())
         if ok:
             self.accept()
         else:
-            QMessageBox.warning(self, "无法保存", msg)
+            QMessageBox.warning(self, tr("dlg_save_warn_title", self._lang), msg)
 
 
 class ToastOverlay(QLabel):

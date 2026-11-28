@@ -33,6 +33,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "show_monitor": True,
     "autostart_enabled": True,  # 默认开启 Windows 开机自启
     "hide_after_copy": False,
+    "language": "auto",  # "auto" | "zh" | "en"
 }
 
 

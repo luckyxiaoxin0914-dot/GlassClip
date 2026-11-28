@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
 
 from .clipboard_watcher import ClipboardWatcher
 from .config import ConfigManager
+from .i18n import normalize_language, tr
 from .icons import (
     icon_activity,
     icon_minus,
@@ -153,11 +154,13 @@ class GlassClipWindow(QWidget):
         self._always_on_top: bool = bool(self.config.get("always_on_top", True))
         self._show_monitor: bool = bool(self.config.get("show_monitor", True))
         self._hide_after_copy: bool = bool(self.config.get("hide_after_copy", False))
+        self._lang: str = normalize_language(self.config.get("language", "auto"))
         self._filter_mode: str = "all"
         self._loaded_items: List[ClipItem] = []
         self._total_matched: int = 0
         self._list_dirty: bool = False
         self._hotkey_hwnd: Optional[int] = None
+        self._hotkey_ok: bool = True
         self._is_quitting: bool = False
 
         self._search_timer = QTimer(self)
@@ -231,7 +234,7 @@ class GlassClipWindow(QWidget):
             QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
         )
         self.count_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.count_badge.setToolTip("当前本地永久保存的总记录数（无上限）")
+        self.count_badge.setToolTip(tr("count_badge_tip", self._lang))
         h_layout.addWidget(self.count_badge)
         h_layout.addStretch(1)
 
@@ -256,7 +259,7 @@ class GlassClipWindow(QWidget):
         self.menu_btn.setObjectName("IconBtn")
         self.menu_btn.setFixedSize(24, 24)
         self.menu_btn.setIconSize(QSize(13, 13))
-        self.menu_btn.setToolTip("磨砂通透度与设置")
+        self.menu_btn.setToolTip(tr("menu_btn_tip", self._lang))
         self.menu_btn.clicked.connect(self._open_settings_menu)
         h_layout.addWidget(self.menu_btn)
 
@@ -265,14 +268,14 @@ class GlassClipWindow(QWidget):
         self.hide_btn.setObjectName("IconBtn")
         self.hide_btn.setFixedSize(24, 24)
         self.hide_btn.setIconSize(QSize(13, 13))
-        self.hide_btn.setToolTip("隐藏到托盘（按 Alt+Z 随时呼出）")
+        self.hide_btn.setToolTip(tr("hide_btn_tip", self._lang))
         self.hide_btn.clicked.connect(self.hide)
         h_layout.addWidget(self.hide_btn)
 
         main_layout.addWidget(header)
 
         # 2. 同屏实时系统运行状态 2x2 磨砂仪表板
-        self.monitor_panel = SystemMonitorPanel(self)
+        self.monitor_panel = SystemMonitorPanel(self, lang=self._lang)
         self.monitor_panel.setVisible(self._show_monitor)
         main_layout.addWidget(self.monitor_panel)
 
@@ -291,7 +294,7 @@ class GlassClipWindow(QWidget):
 
         self.search_input = QLineEdit()
         self.search_input.setObjectName("SearchInput")
-        self.search_input.setPlaceholderText("搜索剪贴板历史…")
+        self.search_input.setPlaceholderText(tr("search_placeholder", self._lang))
         self.search_input.setClearButtonEnabled(True)
         self.search_input.textChanged.connect(lambda: self._search_timer.start())
         self.search_input.installEventFilter(self)
@@ -308,13 +311,13 @@ class GlassClipWindow(QWidget):
         seg_layout.setSpacing(2)
 
         self._seg_buttons: dict[str, QPushButton] = {}
-        for mode, label in (
-            ("all", "全部"),
-            ("pinned", "置顶"),
-            ("text", "文本"),
-            ("image", "图片"),
+        for mode, key in (
+            ("all", "seg_all"),
+            ("pinned", "seg_pinned"),
+            ("text", "seg_text"),
+            ("image", "seg_image"),
         ):
-            btn = QPushButton(label)
+            btn = QPushButton(tr(key, self._lang))
             btn.setObjectName("SegBtn")
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(lambda checked=False, m=mode: self._set_filter(m))
@@ -351,7 +354,7 @@ class GlassClipWindow(QWidget):
         footer.setContentsMargins(2, 0, 0, 0)
         footer.setSpacing(4)
 
-        self.footer_hint = QLabel("Alt+Z 呼出/隐藏 · 边缘可无极缩放")
+        self.footer_hint = QLabel(tr("footer_hotkey_ok", self._lang))
         self.footer_hint.setObjectName("FooterHint")
         footer.addWidget(self.footer_hint, 1)
 
@@ -375,49 +378,66 @@ class GlassClipWindow(QWidget):
 
     def _init_tray(self) -> None:
         self.tray = QSystemTrayIcon(create_app_icon(), self)
-        self.tray.setToolTip("GlassClip 系统监控 & 剪贴板（Alt+Z 呼出/隐藏）")
+        self.tray.setToolTip(tr("tray_tooltip", self._lang))
 
         menu = QMenu()
-        act_toggle = QAction("显示 / 隐藏窗口 (Alt+Z)", self)
-        act_toggle.triggered.connect(self.toggle_visibility)
-        menu.addAction(act_toggle)
+        self.tray_toggle_action = QAction(tr("tray_toggle", self._lang), self)
+        self.tray_toggle_action.triggered.connect(self.toggle_visibility)
+        menu.addAction(self.tray_toggle_action)
 
-        self.tray_monitor_action = QAction("显示顶部系统状态监控", self)
+        self.tray_monitor_action = QAction(tr("tray_monitor", self._lang), self)
         self.tray_monitor_action.setCheckable(True)
         self.tray_monitor_action.setChecked(self._show_monitor)
         self.tray_monitor_action.triggered.connect(self.toggle_monitor_panel)
         menu.addAction(self.tray_monitor_action)
 
-        self.tray_top_action = QAction("窗口置顶悬浮", self)
+        self.tray_top_action = QAction(tr("tray_top", self._lang), self)
         self.tray_top_action.setCheckable(True)
         self.tray_top_action.setChecked(self._always_on_top)
         self.tray_top_action.triggered.connect(self.toggle_always_on_top)
         menu.addAction(self.tray_top_action)
 
-        self.tray_autostart_action = QAction("开机自启", self)
+        self.tray_autostart_action = QAction(tr("tray_autostart", self._lang), self)
         self.tray_autostart_action.setCheckable(True)
         self.tray_autostart_action.setChecked(is_autostart_enabled())
         self.tray_autostart_action.triggered.connect(self._toggle_autostart)
         menu.addAction(self.tray_autostart_action)
 
-        self.tray_hide_after_copy_action = QAction("复制后自动隐藏窗口", self)
+        self.tray_hide_after_copy_action = QAction(tr("tray_hide_after_copy", self._lang), self)
         self.tray_hide_after_copy_action.setCheckable(True)
         self.tray_hide_after_copy_action.setChecked(self._hide_after_copy)
         self.tray_hide_after_copy_action.triggered.connect(self.toggle_hide_after_copy)
         menu.addAction(self.tray_hide_after_copy_action)
 
-        act_clear_unpinned = QAction("清空非置顶记录…", self)
-        act_clear_unpinned.triggered.connect(self.clear_unpinned_history)
-        menu.addAction(act_clear_unpinned)
+        self.tray_lang_menu = menu.addMenu(tr("menu_language", self._lang))
+        tray_lang_grp = QActionGroup(self.tray_lang_menu)
+        tray_lang_grp.setExclusive(True)
+        self.tray_lang_zh_action = QAction(tr("lang_zh", self._lang), self.tray_lang_menu)
+        self.tray_lang_zh_action.setCheckable(True)
+        self.tray_lang_zh_action.setChecked(self._lang == "zh")
+        self.tray_lang_zh_action.triggered.connect(lambda: self.set_language("zh"))
+        tray_lang_grp.addAction(self.tray_lang_zh_action)
+        self.tray_lang_menu.addAction(self.tray_lang_zh_action)
 
-        act_dir = QAction("打开本地数据目录", self)
-        act_dir.triggered.connect(self._open_data_dir)
-        menu.addAction(act_dir)
+        self.tray_lang_en_action = QAction(tr("lang_en", self._lang), self.tray_lang_menu)
+        self.tray_lang_en_action.setCheckable(True)
+        self.tray_lang_en_action.setChecked(self._lang == "en")
+        self.tray_lang_en_action.triggered.connect(lambda: self.set_language("en"))
+        tray_lang_grp.addAction(self.tray_lang_en_action)
+        self.tray_lang_menu.addAction(self.tray_lang_en_action)
+
+        self.tray_clear_action = QAction(tr("tray_clear_unpinned", self._lang), self)
+        self.tray_clear_action.triggered.connect(self.clear_unpinned_history)
+        menu.addAction(self.tray_clear_action)
+
+        self.tray_dir_action = QAction(tr("tray_open_dir", self._lang), self)
+        self.tray_dir_action.triggered.connect(self._open_data_dir)
+        menu.addAction(self.tray_dir_action)
 
         menu.addSeparator()
-        act_quit = QAction("退出 GlassClip", self)
-        act_quit.triggered.connect(self.quit_app)
-        menu.addAction(act_quit)
+        self.tray_quit_action = QAction(tr("tray_quit", self._lang), self)
+        self.tray_quit_action.triggered.connect(self.quit_app)
+        menu.addAction(self.tray_quit_action)
 
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self._on_tray_activated)
@@ -457,9 +477,11 @@ class GlassClipWindow(QWidget):
 
         if register_alt_z_hotkey(hwnd):
             self._hotkey_hwnd = hwnd
-            self.footer_hint.setText("Alt+Z 呼出/隐藏 · 边缘可无极缩放")
+            self._hotkey_ok = True
+            self.footer_hint.setText(tr("footer_hotkey_ok", self._lang))
         else:
-            self.footer_hint.setText("Alt+Z 已被其他软件占用 · 可点击托盘呼出")
+            self._hotkey_ok = False
+            self.footer_hint.setText(tr("footer_hotkey_conflict", self._lang))
 
     def nativeEvent(self, eventType, message):
         if IS_WINDOWS and eventType == b"windows_generic_MSG":
@@ -557,7 +579,9 @@ class GlassClipWindow(QWidget):
         self.monitor_btn.style().unpolish(self.monitor_btn)
         self.monitor_btn.style().polish(self.monitor_btn)
         self.monitor_btn.setToolTip(
-            "隐藏顶部系统状态监控" if self._show_monitor else "显示顶部系统状态监控"
+            tr("tip_monitor_hide", self._lang)
+            if self._show_monitor
+            else tr("tip_monitor_show", self._lang)
         )
 
     def set_glass_level(self, level: str) -> None:
@@ -566,8 +590,60 @@ class GlassClipWindow(QWidget):
         self._glass_level = level
         self.config.set("glass_level", level)
         self._apply_appearance()
-        labels = {"clear": "高透冰晶玻璃", "apple": "标准苹果磨砂", "frosted": "柔和雾面磨砂"}
-        self.toast.show_message(f"已切换：{labels.get(level, level)}")
+        label_keys = {
+            "clear": "glass_clear_short",
+            "apple": "glass_apple_short",
+            "frosted": "glass_frosted_short",
+        }
+        label = tr(label_keys[level], self._lang) if level in label_keys else level
+        self.toast.show_message(tr("toast_glass_switched", self._lang, label=label))
+
+    def set_language(self, lang: str) -> None:
+        normalized = normalize_language(lang)
+        if normalized == self._lang:
+            return
+        self._lang = normalized
+        self.config.set("language", self._lang)
+        self._apply_language()
+        self.toast.show_message(tr("toast_lang_switched", self._lang))
+
+    def _apply_language(self) -> None:
+        self.count_badge.setToolTip(tr("count_badge_tip", self._lang))
+        self.menu_btn.setToolTip(tr("menu_btn_tip", self._lang))
+        self.hide_btn.setToolTip(tr("hide_btn_tip", self._lang))
+        self.search_input.setPlaceholderText(tr("search_placeholder", self._lang))
+
+        seg_keys = {
+            "all": "seg_all",
+            "pinned": "seg_pinned",
+            "text": "seg_text",
+            "image": "seg_image",
+        }
+        for mode, btn in self._seg_buttons.items():
+            btn.setText(tr(seg_keys[mode], self._lang))
+
+        self.footer_hint.setText(
+            tr("footer_hotkey_ok" if self._hotkey_ok else "footer_hotkey_conflict", self._lang)
+        )
+
+        self._update_monitor_button_ui()
+        self._update_top_button_ui()
+        self.monitor_panel.set_language(self._lang)
+
+        self.tray.setToolTip(tr("tray_tooltip", self._lang))
+        self.tray_toggle_action.setText(tr("tray_toggle", self._lang))
+        self.tray_monitor_action.setText(tr("tray_monitor", self._lang))
+        self.tray_top_action.setText(tr("tray_top", self._lang))
+        self.tray_autostart_action.setText(tr("tray_autostart", self._lang))
+        self.tray_hide_after_copy_action.setText(tr("tray_hide_after_copy", self._lang))
+        self.tray_lang_menu.setTitle(tr("menu_language", self._lang))
+        self.tray_lang_zh_action.setChecked(self._lang == "zh")
+        self.tray_lang_en_action.setChecked(self._lang == "en")
+        self.tray_clear_action.setText(tr("tray_clear_unpinned", self._lang))
+        self.tray_dir_action.setText(tr("tray_open_dir", self._lang))
+        self.tray_quit_action.setText(tr("tray_quit", self._lang))
+
+        self.reload_list()
 
     def toggle_always_on_top(self) -> None:
         self._always_on_top = not self._always_on_top
@@ -586,7 +662,7 @@ class GlassClipWindow(QWidget):
         self._update_top_button_ui()
         self.tray_top_action.setChecked(self._always_on_top)
         self.toast.show_message(
-            "已开启桌面置顶悬浮" if self._always_on_top else "已取消置顶悬浮"
+            tr("toast_top_on" if self._always_on_top else "toast_top_off", self._lang)
         )
 
     def _update_top_button_ui(self) -> None:
@@ -601,64 +677,75 @@ class GlassClipWindow(QWidget):
         self.top_btn.style().unpolish(self.top_btn)
         self.top_btn.style().polish(self.top_btn)
         self.top_btn.setToolTip(
-            "已置顶挂在桌面（点击取消）" if self._always_on_top else "点击置顶挂在桌面"
+            tr("tip_top_on" if self._always_on_top else "tip_top_off", self._lang)
         )
 
     def _open_settings_menu(self) -> None:
         menu = QMenu(self)
 
-        glass_menu = menu.addMenu("磨砂通透度")
+        glass_menu = menu.addMenu(tr("menu_glass_level", self._lang))
         grp = QActionGroup(glass_menu)
         grp.setExclusive(True)
-        for level, title in (
-            ("clear", "高透冰晶（最通透）"),
-            ("apple", "标准苹果磨砂（推荐）"),
-            ("frosted", "柔和雾面（文字更醒目）"),
+        for level, key in (
+            ("clear", "glass_clear"),
+            ("apple", "glass_apple"),
+            ("frosted", "glass_frosted"),
         ):
-            act = QAction(title, glass_menu)
+            act = QAction(tr(key, self._lang), glass_menu)
             act.setCheckable(True)
             act.setChecked(self._glass_level == level)
             act.triggered.connect(lambda checked=False, lv=level: self.set_glass_level(lv))
             grp.addAction(act)
             glass_menu.addAction(act)
 
+        lang_menu = menu.addMenu(tr("menu_language", self._lang))
+        lang_grp = QActionGroup(lang_menu)
+        lang_grp.setExclusive(True)
+        for code, key in (("zh", "lang_zh"), ("en", "lang_en")):
+            act = QAction(tr(key, self._lang), lang_menu)
+            act.setCheckable(True)
+            act.setChecked(self._lang == code)
+            act.triggered.connect(lambda checked=False, c=code: self.set_language(c))
+            lang_grp.addAction(act)
+            lang_menu.addAction(act)
+
         menu.addSeparator()
 
-        mon_act = QAction("显示顶部系统状态监控", self)
+        mon_act = QAction(tr("menu_show_monitor", self._lang), self)
         mon_act.setCheckable(True)
         mon_act.setChecked(self._show_monitor)
         mon_act.triggered.connect(self.toggle_monitor_panel)
         menu.addAction(mon_act)
 
-        autostart_act = QAction("开机自启（Windows 登录自动运行）", self)
+        autostart_act = QAction(tr("menu_autostart", self._lang), self)
         autostart_act.setCheckable(True)
         autostart_act.setChecked(is_autostart_enabled())
         autostart_act.triggered.connect(self._toggle_autostart)
         menu.addAction(autostart_act)
 
-        top_act = QAction("窗口始终置顶悬浮", self)
+        top_act = QAction(tr("menu_always_on_top", self._lang), self)
         top_act.setCheckable(True)
         top_act.setChecked(self._always_on_top)
         top_act.triggered.connect(self.toggle_always_on_top)
         menu.addAction(top_act)
 
-        hide_copy_act = QAction("复制后自动隐藏窗口", self)
+        hide_copy_act = QAction(tr("menu_hide_after_copy", self._lang), self)
         hide_copy_act.setCheckable(True)
         hide_copy_act.setChecked(self._hide_after_copy)
         hide_copy_act.triggered.connect(self.toggle_hide_after_copy)
         menu.addAction(hide_copy_act)
 
         menu.addSeparator()
-        clear_act = QAction("清空非置顶记录…", self)
+        clear_act = QAction(tr("menu_clear_unpinned", self._lang), self)
         clear_act.triggered.connect(self.clear_unpinned_history)
         menu.addAction(clear_act)
 
-        dir_act = QAction("打开本地历史数据目录", self)
+        dir_act = QAction(tr("menu_open_data_dir", self._lang), self)
         dir_act.triggered.connect(self._open_data_dir)
         menu.addAction(dir_act)
 
         menu.addSeparator()
-        quit_act = QAction("退出 GlassClip", self)
+        quit_act = QAction(tr("menu_quit", self._lang), self)
         quit_act.triggered.connect(self.quit_app)
         menu.addAction(quit_act)
 
@@ -666,7 +753,7 @@ class GlassClipWindow(QWidget):
         menu.exec(pos)
 
     def _toggle_autostart(self, checked: bool) -> None:
-        ok, msg = set_autostart(checked)
+        ok, msg = set_autostart(checked, lang=self._lang)
         actual = is_autostart_enabled()
         self.config.set("autostart_enabled", actual)
         self.tray_autostart_action.setChecked(actual)
@@ -735,9 +822,9 @@ class GlassClipWindow(QWidget):
         try:
             if offset == 0 and not items:
                 empty = QLabel(
-                    "暂无匹配记录\n复制任意文本或图片即可自动永久保存"
+                    tr("empty_no_items", self._lang)
                     if not self.search_input.text().strip()
-                    else "未找到匹配的剪贴板记录"
+                    else tr("empty_no_search", self._lang)
                 )
                 empty.setObjectName("EmptyLabel")
                 empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -751,6 +838,7 @@ class GlassClipWindow(QWidget):
                 card = ClipCard(
                     clip,
                     image_path=img_path,
+                    lang=self._lang,
                     parent=self.list_container,
                 )
                 card.clicked_copy.connect(self._on_card_copy)
@@ -787,19 +875,19 @@ class GlassClipWindow(QWidget):
         self.config.set("hide_after_copy", self._hide_after_copy)
         self.tray_hide_after_copy_action.setChecked(self._hide_after_copy)
         self.toast.show_message(
-            "已开启：复制后自动隐藏窗口" if self._hide_after_copy else "已关闭：复制后保持窗口显示"
+            tr("toast_hide_copy_on" if self._hide_after_copy else "toast_hide_copy_off", self._lang)
         )
 
     def clear_unpinned_history(self) -> None:
         unpinned_count = self.storage.count_unpinned()
         if unpinned_count == 0:
-            self.toast.show_message("当前没有可清空的非置顶记录")
+            self.toast.show_message(tr("toast_no_unpinned", self._lang))
             return
 
         reply = QMessageBox.question(
             self,
-            "清空非置顶记录",
-            f"确定要清空全部 {unpinned_count} 条未置顶的历史记录吗？\n\n所有「已置顶收藏」的记录会完整保留，未置顶记录删除后无法恢复。",
+            tr("confirm_clear_title", self._lang),
+            tr("confirm_clear_body", self._lang, count=unpinned_count),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -809,7 +897,7 @@ class GlassClipWindow(QWidget):
         deleted = self.storage.clear_unpinned()
         clear_thumb_cache()
         self.reload_list()
-        self.toast.show_message(f"已清空 {deleted} 条非置顶记录")
+        self.toast.show_message(tr("toast_cleared_count", self._lang, count=deleted))
 
     def _on_card_copy(self, item: ClipItem) -> None:
         ok = self.watcher.copy_item_to_clipboard(item)
@@ -817,37 +905,39 @@ class GlassClipWindow(QWidget):
             if self._hide_after_copy:
                 self.hide()
             else:
-                self.toast.show_message("已复制到剪贴板")
+                self.toast.show_message(tr("toast_copied", self._lang))
         else:
-            self.toast.show_message("复制失败（文件可能已移动）")
+            self.toast.show_message(tr("toast_copy_failed", self._lang))
 
     def _on_card_pin(self, clip_id: int) -> None:
         new_state = self.storage.toggle_pin(clip_id)
         if new_state is not None:
             self.reload_list()
-            self.toast.show_message("已置顶收藏" if new_state else "已取消置顶")
+            self.toast.show_message(
+                tr("toast_pinned" if new_state else "toast_unpinned", self._lang)
+            )
 
     def _on_card_delete(self, clip_id: int) -> None:
         if self.storage.delete_item(clip_id):
             self.reload_list()
-            self.toast.show_message("已删除该条记录")
+            self.toast.show_message(tr("toast_deleted", self._lang))
 
     def _on_card_preview(self, item: ClipItem) -> None:
         img_path = self.storage.resolve_image_path(item)
         if img_path and img_path.exists():
-            dlg = ImagePreviewDialog(img_path, self)
+            dlg = ImagePreviewDialog(img_path, self, lang=self._lang)
             dlg.exec()
 
     def _on_card_edit_text(self, item: ClipItem) -> None:
         latest = self.storage.get_by_id(item.id) or item
 
         def _save_text(clip_id: int, new_text: str) -> tuple[bool, str]:
-            updated, status = self.storage.update_text(clip_id, new_text)
+            updated, status = self.storage.update_text(clip_id, new_text, lang=self._lang)
             if status == "unchanged":
                 return True, ""
             if updated is not None:
                 self.reload_list()
-                self.toast.show_message("已保存修改")
+                self.toast.show_message(tr("toast_saved", self._lang))
                 return True, ""
             return False, status
 
@@ -858,6 +948,7 @@ class GlassClipWindow(QWidget):
             latest,
             on_save=_save_text,
             on_copy=_copy_text,
+            lang=self._lang,
             parent=self,
         )
         dlg.exec()

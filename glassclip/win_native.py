@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from typing import Optional, Tuple
 
+from .i18n import tr
+
 IS_WINDOWS = sys.platform == "win32"
 
 WM_HOTKEY = 0x0312
@@ -283,12 +285,12 @@ def is_autostart_enabled() -> bool:
         return False
 
 
-def set_autostart(enabled: bool) -> Tuple[bool, str]:
+def set_autostart(enabled: bool, lang: str = "zh") -> Tuple[bool, str]:
     """
     开启或关闭 Windows 当前用户开机自启（双保险：启动文件夹 VBS + 注册表 Run，无需管理员权限）。
     """
     if not IS_WINDOWS:
-        return False, "仅在 Windows 系统上支持开机自启"
+        return False, tr("autostart_windows_only", lang)
 
     cmd = _get_autostart_command()
     reg_ok = False
@@ -312,8 +314,12 @@ def set_autostart(enabled: bool) -> Tuple[bool, str]:
             last_err = str(exc)
 
         if vbs_ok or reg_ok:
-            return True, "已开启开机自启"
-        return False, f"设置开机自启失败: {last_err or '权限不足'}"
+            return True, tr("autostart_enabled", lang)
+        return False, tr(
+            "autostart_enable_failed",
+            lang,
+            err=last_err or tr("autostart_perm_denied", lang),
+        )
 
     # 关闭开机自启：两处一起彻底清除
     vbs_ok = _remove_startup_vbs()
@@ -335,5 +341,5 @@ def set_autostart(enabled: bool) -> Tuple[bool, str]:
         last_err = str(exc)
 
     if vbs_ok and reg_ok:
-        return True, "已关闭开机自启"
-    return False, f"关闭开机自启失败: {last_err}"
+        return True, tr("autostart_disabled", lang)
+    return False, tr("autostart_disable_failed", lang, err=last_err)

@@ -37,19 +37,19 @@ def main() -> int:
         time.sleep(1.5)
 
     from glassclip.config import ConfigManager, get_app_data_dir
+    from glassclip.i18n import detect_system_language, normalize_language, tr
 
     data_dir = get_app_data_dir()
     log_path = data_dir / "error.log"
+    sys_lang = detect_system_language()
 
     try:
         from PySide6.QtCore import QLockFile
         from PySide6.QtWidgets import QApplication
     except Exception:
         _show_fatal_error(
-            "GlassClip 缺少运行依赖",
-            "未检测到 PySide6，请先运行 install_and_run.bat 或手动执行:\n"
-            "python -m pip install PySide6 psutil\n\n"
-            + traceback.format_exc(),
+            tr("main_missing_deps_title", sys_lang),
+            tr("main_missing_deps_body", sys_lang, trace=traceback.format_exc()),
             log_path,
         )
         return 1
@@ -65,10 +65,16 @@ def main() -> int:
         if not lock_file.tryLock(100):
             # 开机自启重复触发时静默退出，仅手动双击时弹窗提示
             if sys.platform == "win32" and not is_autostart_launch:
+                try:
+                    cfg_lang = normalize_language(
+                        ConfigManager(data_dir=data_dir).get("language", "auto")
+                    )
+                except Exception:
+                    cfg_lang = sys_lang
                 ctypes.windll.user32.MessageBoxW(
                     0,
-                    "GlassClip 已在后台运行！\n请按 Alt+Z 呼出窗口，或在右下角系统托盘点击图标。",
-                    "GlassClip 已在运行",
+                    tr("main_already_running_body", cfg_lang),
+                    tr("main_already_running_title", cfg_lang),
                     0x40,
                 )
             return 0
@@ -79,10 +85,11 @@ def main() -> int:
         from glassclip.win_native import IS_WINDOWS, set_autostart
 
         config = ConfigManager(data_dir=data_dir)
+        lang = normalize_language(config.get("language", "auto"))
 
         # 默认自动开启开机自启，并在每次启动时同步刷新当前路径（防移动文件夹后失效）
         if IS_WINDOWS and bool(config.get("autostart_enabled", True)):
-            set_autostart(True)
+            set_autostart(True, lang=lang)
 
         storage = ClipboardStorage(data_dir=data_dir)
         watcher = ClipboardWatcher(storage=storage)
@@ -97,8 +104,8 @@ def main() -> int:
         return exit_code
     except Exception:
         _show_fatal_error(
-            "GlassClip 启动失败",
-            "程序启动时发生异常：\n\n" + traceback.format_exc(),
+            tr("main_launch_failed_title", sys_lang),
+            tr("main_launch_failed_body", sys_lang, trace=traceback.format_exc()),
             log_path,
         )
         return 1

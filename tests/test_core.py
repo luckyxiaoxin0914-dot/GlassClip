@@ -8,9 +8,11 @@ import unittest
 from pathlib import Path
 
 from glassclip.config import ConfigManager
+from glassclip.i18n import TRANSLATIONS, normalize_language, tr
 from glassclip.storage import ClipboardStorage
 from glassclip.sys_monitor import NetTrafficTracker, SystemMonitorEngine, format_speed, format_traffic
 from glassclip.ui_theme import build_stylesheet, get_icon_colors
+from glassclip.widgets import format_relative_time
 
 
 class TestClipboardStorage(unittest.TestCase):
@@ -123,6 +125,11 @@ class TestClipboardStorage(unittest.TestCase):
         self.assertIsNone(res_dup)
         self.assertIn("相同", msg_dup)
 
+        # 英文模式下返回英文提示
+        res_dup_en, msg_dup_en = self.storage.update_text(t1.id, "第二条文本", lang="en")
+        self.assertIsNone(res_dup_en)
+        self.assertIn("identical", msg_dup_en.lower())
+
         # 正常修改成功
         res_ok, status_ok = self.storage.update_text(t1.id, "修改后的第一条文本")
         self.assertEqual(status_ok, "ok")
@@ -183,10 +190,12 @@ class TestConfigManager(unittest.TestCase):
             cfg.set("window_width", 360)
             cfg.set("show_monitor", False)
             cfg.set("hide_after_copy", True)
+            cfg.set("language", "en")
             cfg2 = ConfigManager(data_dir=Path(tmp))
             self.assertEqual(cfg2.get("window_width"), 360)
             self.assertFalse(cfg2.get("show_monitor"))
             self.assertTrue(cfg2.get("hide_after_copy"))
+            self.assertEqual(cfg2.get("language"), "en")
 
 
 class TestThemeAndLightMonitor(unittest.TestCase):
@@ -205,6 +214,24 @@ class TestThemeAndLightMonitor(unittest.TestCase):
                 self.assertTrue((Path(tmp) / "net_stats.json").exists())
             finally:
                 engine.close()
+
+
+class TestI18nSupport(unittest.TestCase):
+    def test_translation_keys_match_exactly(self) -> None:
+        zh_keys = set(TRANSLATIONS["zh"].keys())
+        en_keys = set(TRANSLATIONS["en"].keys())
+        self.assertEqual(zh_keys, en_keys)
+        self.assertEqual(normalize_language("zh"), "zh")
+        self.assertEqual(normalize_language("en"), "en")
+        self.assertIn(normalize_language("auto"), ("zh", "en"))
+
+    def test_tr_and_relative_time_bilingual(self) -> None:
+        self.assertEqual(tr("seg_all", "zh"), "全部")
+        self.assertEqual(tr("seg_all", "en"), "All")
+        now = time.time()
+        self.assertEqual(format_relative_time(now - 5, "zh"), "刚刚")
+        self.assertEqual(format_relative_time(now - 5, "en"), "Just now")
+        self.assertIn("m ago", format_relative_time(now - 180, "en"))
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .i18n import tr
 from .sys_monitor import (
     SystemMonitorEngine,
     SystemSnapshot,
@@ -157,8 +158,10 @@ class _MetricCard(QFrame):
 class SystemMonitorPanel(QWidget):
     """同屏顶部 2×2 磨砂玻璃系统状态面板（纵向固定，窗口缩小时不挤压文字）。"""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, lang: str = "zh") -> None:
         super().__init__(parent)
+        self._lang = lang
+        self._last_snapshot: SystemSnapshot | None = None
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
         grid = QGridLayout(self)
@@ -166,20 +169,17 @@ class SystemMonitorPanel(QWidget):
         grid.setHorizontalSpacing(6)
         grid.setVerticalSpacing(6)
 
-        # 1. CPU 卡片（去除温度占位，简洁展示实时占用率与当前主频）
-        self.cpu_card = _MetricCard("CPU", show_bar=True, parent=self)
-        self.cpu_card.setToolTip("CPU 实时占用率与运行频率")
+        # 1. CPU 卡片
+        self.cpu_card = _MetricCard(tr("mon_cpu", self._lang), show_bar=True, parent=self)
         grid.addWidget(self.cpu_card, 0, 0)
 
         # 2. GPU 卡片
-        self.gpu_card = _MetricCard("GPU", show_bar=True, parent=self)
+        self.gpu_card = _MetricCard(tr("mon_gpu", self._lang), show_bar=True, parent=self)
         self.gpu_card.badge_lbl.setText("--°C")
-        self.gpu_card.setToolTip("NVIDIA GPU 实时占用率、核心温度与显存占用")
         grid.addWidget(self.gpu_card, 0, 1)
 
         # 3. 内存卡片
-        self.ram_card = _MetricCard("内存", show_bar=True, parent=self)
-        self.ram_card.setToolTip("物理内存实时占用率与已用/总容量")
+        self.ram_card = _MetricCard(tr("mon_ram", self._lang), show_bar=True, parent=self)
         grid.addWidget(self.ram_card, 1, 0)
 
         # 4. 网络卡片
@@ -189,21 +189,18 @@ class SystemMonitorPanel(QWidget):
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
         )
         self.net_card.setMinimumHeight(58)
-        self.net_card.setToolTip(
-            "实时上行/下行网速与今日总流量（每天 00:00 自动归零，重启电脑继续累计）"
-        )
         net_layout = QVBoxLayout(self.net_card)
         net_layout.setContentsMargins(9, 6, 9, 6)
         net_layout.setSpacing(2)
 
         net_top = QHBoxLayout()
         net_top.setContentsMargins(0, 0, 0, 0)
-        net_title = QLabel("网络")
-        net_title.setObjectName("MetricTitle")
-        net_title.setMinimumHeight(15)
-        net_top.addWidget(net_title)
+        self.net_title_lbl = QLabel(tr("mon_net", self._lang))
+        self.net_title_lbl.setObjectName("MetricTitle")
+        self.net_title_lbl.setMinimumHeight(15)
+        net_top.addWidget(self.net_title_lbl)
         net_top.addStretch(1)
-        self.net_today_lbl = QLabel("今日 0 KB")
+        self.net_today_lbl = QLabel(tr("mon_today", self._lang, traffic="0 KB"))
         self.net_today_lbl.setObjectName("MetricTemp")
         self.net_today_lbl.setMinimumHeight(15)
         net_top.addWidget(self.net_today_lbl)
@@ -223,8 +220,27 @@ class SystemMonitorPanel(QWidget):
 
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
+        self._apply_language_texts()
+
+    def _apply_language_texts(self) -> None:
+        self.cpu_card.title_lbl.setText(tr("mon_cpu", self._lang))
+        self.cpu_card.setToolTip(tr("mon_cpu_tip", self._lang))
+        self.gpu_card.setToolTip(tr("mon_gpu_tip", self._lang))
+        self.ram_card.title_lbl.setText(tr("mon_ram", self._lang))
+        self.ram_card.setToolTip(tr("mon_ram_tip", self._lang))
+        self.net_title_lbl.setText(tr("mon_net", self._lang))
+        self.net_card.setToolTip(tr("mon_net_tip", self._lang))
+
+    def set_language(self, lang: str) -> None:
+        self._lang = lang
+        self._apply_language_texts()
+        if self._last_snapshot is not None:
+            self.update_snapshot(self._last_snapshot)
+        else:
+            self.net_today_lbl.setText(tr("mon_today", self._lang, traffic="0 KB"))
 
     def update_snapshot(self, snap: SystemSnapshot) -> None:
+        self._last_snapshot = snap
         # CPU（无温度占位，直接显示实时占用率与频率）
         self.cpu_card.value_lbl.setText(f"{snap.cpu_percent:.0f}%")
         if snap.cpu_freq_ghz is not None:
@@ -249,9 +265,10 @@ class SystemMonitorPanel(QWidget):
                 )
             self.gpu_card.set_progress(snap.gpu_percent)
         else:
+            self.gpu_card.title_lbl.setText(tr("mon_gpu", self._lang))
             self.gpu_card.value_lbl.setText("--%")
             self.gpu_card.badge_lbl.setText("")
-            self.gpu_card.sub_lbl.setText("未检测到")
+            self.gpu_card.sub_lbl.setText(tr("mon_gpu_na", self._lang))
             self.gpu_card.set_progress(0)
 
         # RAM
@@ -263,6 +280,8 @@ class SystemMonitorPanel(QWidget):
         self.ram_card.set_progress(snap.ram_percent)
 
         # Network
-        self.net_today_lbl.setText(f"今日 {format_traffic(snap.net_today_bytes)}")
+        self.net_today_lbl.setText(
+            tr("mon_today", self._lang, traffic=format_traffic(snap.net_today_bytes))
+        )
         self.net_down_lbl.setText(f"↓ {format_speed(snap.net_down_bps)}")
         self.net_up_lbl.setText(f"↑ {format_speed(snap.net_up_bps)}")

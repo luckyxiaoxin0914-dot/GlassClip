@@ -43,6 +43,7 @@ Lightweight floating window · Native DWM Acrylic blur · Unlimited SQLite persi
 - **Native Windows DWM Acrylic Blur + Rounded Corners**: Switch seamlessly across three translucency presets (`Clear` / `Apple Frosted` / `Soft Matte`).
 - **Pixel-Level Resizing**: Resize freely from any edge or corner; automatically remembers geometry and keeps the window within visible screen bounds.
 - **Hide After Copy (Optional)**: Toggle `Hide window after copying` from the settings menu or tray icon to return focus immediately to your active app.
+- **Built-In Bilingual UI (Auto-Detect + Live Switch)**: Automatically matches your Windows display language on startup, and lets you switch between **English / 简体中文** anytime without restarting.
 - **Global `Alt+Z` & Autostart**: Toggle visibility anytime with `Alt+Z`; enable or disable Windows current-user autostart in one click without admin privileges.
 
 ---
@@ -50,7 +51,7 @@ Lightweight floating window · Native DWM Acrylic blur · Unlimited SQLite persi
 ## Quick Start
 
 ### Option 1: Standalone Executable (Recommended)
-Download `GlassClip-v1.0.0-win-x64.exe` (or the portable zip) from **[Releases](../../releases)** and double-click to run—no Python installation required.
+Download `GlassClip-v1.1.0-win-x64.exe` (or the portable zip) from **[Releases](../../releases)** and double-click to run—no Python installation required.
 
 ### Option 2: Run from Source (Python 3.10+)
 1. Clone this repository:
@@ -75,7 +76,7 @@ With Python 3.10+ installed, double-click **`build_exe.bat`** to generate a sing
 | Right-click a card | Context menu: Copy / Pin / View or Edit Full Text / Preview Image / Delete |
 | Click expand icon on long text | Open the `View / Edit Full Text` dialog |
 | Drag any window edge or corner | Smooth pixel-level resizing |
-| Tray right-click / Top-right menu | Switch glass translucency, always-on-top, hide-after-copy, clear unpinned, autostart |
+| Tray right-click / Top-right menu | Switch translucency, language (English / 简体中文), always-on-top, hide-after-copy, clear unpinned, autostart |
 
 ---
 

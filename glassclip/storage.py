@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 from .config import get_app_data_dir
+from .i18n import tr
 
 
 @dataclass
@@ -335,14 +336,16 @@ class ClipboardStorage:
                 pass
         return deleted
 
-    def update_text(self, clip_id: int, new_text: str) -> Tuple[Optional[ClipItem], str]:
+    def update_text(
+        self, clip_id: int, new_text: str, lang: str = "zh"
+    ) -> Tuple[Optional[ClipItem], str]:
         """更新一条文本记录内容；返回 (更新后的记录, 状态/错误消息)。"""
         if not new_text or not new_text.strip():
-            return None, "文本内容不能为空"
+            return None, tr("err_text_empty", lang)
 
         existing = self.get_by_id(clip_id)
         if not existing or existing.item_type != "text":
-            return None, "记录不存在"
+            return None, tr("err_item_not_found", lang)
 
         raw_bytes = new_text.encode("utf-8")
         new_hash = hashlib.sha256(b"text:" + raw_bytes).hexdigest()
@@ -354,7 +357,7 @@ class ClipboardStorage:
             (new_hash, clip_id),
         ).fetchone()
         if dup:
-            return None, "历史记录中已存在完全相同的文本"
+            return None, tr("err_text_duplicate", lang)
 
         now = time.time()
         with self._conn:
