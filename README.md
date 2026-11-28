@@ -2,7 +2,10 @@
 
 # GlassClip
 
-**Windows 10 / 11 苹果风磨砂玻璃「实时系统状态监控 + 无限剪贴板历史」一体化桌面小工具**
+**简体中文** · [English](./README_EN.md)
+
+**Windows 10 / 11 苹果风磨砂玻璃「实时系统状态监控 + 无限剪贴板历史」一体化桌面小工具**  
+*Apple-style frosted glass Windows 10/11 widget: real-time system monitor & unlimited clipboard history*
 
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D4?style=flat-square)](https://github.com/topics/windows)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square)](https://www.python.org/)
